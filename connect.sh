@@ -20,6 +20,7 @@ az network nsg rule update \
 echo
 echo "SSH tunnel is opening. Keep this terminal running."
 echo "Then select Cloud Shell > Web Preview > Open port 3000."
+echo "The tunnel listens on the Cloud Shell interfaces for the authenticated Web Preview gateway; the VM service itself remains bound to loopback."
 echo "Stop the tunnel with Ctrl+C. The Azure VM will keep running."
 echo
 
@@ -28,5 +29,5 @@ exec ssh \
   -o StrictHostKeyChecking=accept-new \
   -o ExitOnForwardFailure=yes \
   -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-  -L 127.0.0.1:3000:127.0.0.1:3000 \
+  -L 0.0.0.0:3000:127.0.0.1:3000 \
   -N "$ADMIN_USER@$VM_IP"
