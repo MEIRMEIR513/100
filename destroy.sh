@@ -9,7 +9,15 @@ fi
 # shellcheck disable=SC1090
 source "$STATE_FILE"
 
-echo "This deletes the entire Azure resource group and ALL resources inside it:"
+PURPOSE="$(az group show --name "$RESOURCE_GROUP" --query "tags.purpose" --output tsv 2>/dev/null || true)"
+if [[ "$PURPOSE" != "azure-chrome-desktop" ]]; then
+  echo "Refusing to delete resource group '$RESOURCE_GROUP'."
+  echo "Its purpose tag is missing or does not identify this project."
+  echo "No Azure resources were deleted."
+  exit 1
+fi
+
+echo "This deletes the dedicated resource group and ALL resources inside it:"
 echo "  $RESOURCE_GROUP"
 read -r -p "Type DELETE to continue: " answer
 [[ "$answer" == "DELETE" ]] || { echo "Cancelled."; exit 0; }
