@@ -34,17 +34,17 @@ fi
 write_state() {
   umask 077
   {
-    printf 'RESOURCE_GROUP=%q\\n' "$RESOURCE_GROUP"
-    printf 'VM_NAME=%q\\n' "$VM_NAME"
-    printf 'LOCATION=%q\\n' "$LOCATION"
-    printf 'VM_SIZE=%q\\n' "$VM_SIZE"
-    printf 'ADMIN_USER=%q\\n' "$ADMIN_USER"
-    printf 'SSH_KEY_PATH=%q\\n' "$SSH_KEY_PATH"
-    printf 'NSG_NAME=%q\\n' "$NSG_NAME"
-    printf 'SSH_RULE_NAME=%q\\n' "$SSH_RULE_NAME"
-    printf 'APP_USER=%q\\n' "$APP_USER"
-    printf 'APP_PASSWORD=%q\\n' "$APP_PASSWORD"
-    printf 'VM_IP=%q\\n' "${VM_IP:-}"
+    printf 'RESOURCE_GROUP=%q\n' "$RESOURCE_GROUP"
+    printf 'VM_NAME=%q\n' "$VM_NAME"
+    printf 'LOCATION=%q\n' "$LOCATION"
+    printf 'VM_SIZE=%q\n' "$VM_SIZE"
+    printf 'ADMIN_USER=%q\n' "$ADMIN_USER"
+    printf 'SSH_KEY_PATH=%q\n' "$SSH_KEY_PATH"
+    printf 'NSG_NAME=%q\n' "$NSG_NAME"
+    printf 'SSH_RULE_NAME=%q\n' "$SSH_RULE_NAME"
+    printf 'APP_USER=%q\n' "$APP_USER"
+    printf 'APP_PASSWORD=%q\n' "$APP_PASSWORD"
+    printf 'VM_IP=%q\n' "${VM_IP:-}"
   } > "$STATE_FILE"
   chmod 600 "$STATE_FILE"
 }
