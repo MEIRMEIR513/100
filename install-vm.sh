@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-APP_USER="${browser_user:-browser}"
-APP_PASSWORD="${browser_password:-}"
+APP_USER="${1:-browser}"
+APP_PASSWORD="${2:-}"
 if [[ -z "$APP_PASSWORD" ]]; then
-  echo "Missing protected browser_password parameter." >&2
+  echo "Missing browser password parameter." >&2
   exit 1
 fi
 
