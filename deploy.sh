@@ -19,7 +19,7 @@ if [[ -f "$STATE_FILE" ]]; then
   source "$STATE_FILE"
   echo "Using saved deployment configuration: $RESOURCE_GROUP / $VM_NAME"
 else
-  RESOURCE_GROUP="${RESOURCE_GROUP:-rg-chrome-desktop}"
+  RESOURCE_GROUP="${RESOURCE_GROUP:-rg-chrome-desktop-$(openssl rand -hex 3)}"
   VM_NAME="${VM_NAME:-chrome-desktop}"
   LOCATION="${LOCATION:-eastus}"
   VM_SIZE="${VM_SIZE:-Standard_B2ms}"
@@ -30,6 +30,27 @@ else
   APP_USER="browser"
   APP_PASSWORD="$(openssl rand -hex 24)"
 fi
+
+write_state() {
+  umask 077
+  {
+    printf 'RESOURCE_GROUP=%q\\n' "$RESOURCE_GROUP"
+    printf 'VM_NAME=%q\\n' "$VM_NAME"
+    printf 'LOCATION=%q\\n' "$LOCATION"
+    printf 'VM_SIZE=%q\\n' "$VM_SIZE"
+    printf 'ADMIN_USER=%q\\n' "$ADMIN_USER"
+    printf 'SSH_KEY_PATH=%q\\n' "$SSH_KEY_PATH"
+    printf 'NSG_NAME=%q\\n' "$NSG_NAME"
+    printf 'SSH_RULE_NAME=%q\\n' "$SSH_RULE_NAME"
+    printf 'APP_USER=%q\\n' "$APP_USER"
+    printf 'APP_PASSWORD=%q\\n' "$APP_PASSWORD"
+    printf 'VM_IP=%q\\n' "${VM_IP:-}"
+  } > "$STATE_FILE"
+  chmod 600 "$STATE_FILE"
+}
+
+# Save recovery details before creating billable resources.
+write_state
 
 CLOUD_SHELL_IP="$(curl -4 -fsS https://api.ipify.org)"
 [[ "$CLOUD_SHELL_IP" =~ ^[0-9.]+$ ]] || { echo "Could not determine Cloud Shell public IPv4 address."; exit 1; }
@@ -51,7 +72,16 @@ if [[ ! -f "$SSH_KEY_PATH" ]]; then
   chmod 600 "$SSH_KEY_PATH"
 fi
 
-az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+if [[ "$(az group exists --name "$RESOURCE_GROUP" --output tsv)" == "true" ]]; then
+  EXISTING_PURPOSE="$(az group show --name "$RESOURCE_GROUP" --query "tags.purpose" --output tsv 2>/dev/null || true)"
+  if [[ "$EXISTING_PURPOSE" != "azure-chrome-desktop" ]]; then
+    echo "ERROR: Resource group $RESOURCE_GROUP already exists and is not tagged for this project."
+    echo "Choose another RESOURCE_GROUP; no resources in that group were changed."
+    exit 1
+  fi
+else
+  az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags purpose=azure-chrome-desktop --output none
+fi
 az network nsg create --resource-group "$RESOURCE_GROUP" --name "$NSG_NAME" --location "$LOCATION" --output none
 
 if az network nsg rule show --resource-group "$RESOURCE_GROUP" --nsg-name "$NSG_NAME" --name "$SSH_RULE_NAME" >/dev/null 2>&1; then
@@ -78,22 +108,8 @@ fi
 VM_IP="$(az vm list-ip-addresses --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" --query "[0].virtualMachine.network.publicIpAddresses[0].ipAddress" --output tsv)"
 [[ -n "$VM_IP" && "$VM_IP" != "None" ]] || { echo "Could not retrieve VM public IP."; exit 1; }
 
-# Save a private local recovery record before running the installer.
-umask 077
-{
-  printf 'RESOURCE_GROUP=%q\n' "$RESOURCE_GROUP"
-  printf 'VM_NAME=%q\n' "$VM_NAME"
-  printf 'LOCATION=%q\n' "$LOCATION"
-  printf 'VM_SIZE=%q\n' "$VM_SIZE"
-  printf 'ADMIN_USER=%q\n' "$ADMIN_USER"
-  printf 'SSH_KEY_PATH=%q\n' "$SSH_KEY_PATH"
-  printf 'NSG_NAME=%q\n' "$NSG_NAME"
-  printf 'SSH_RULE_NAME=%q\n' "$SSH_RULE_NAME"
-  printf 'APP_USER=%q\n' "$APP_USER"
-  printf 'APP_PASSWORD=%q\n' "$APP_PASSWORD"
-  printf 'VM_IP=%q\n' "$VM_IP"
-} > "$STATE_FILE"
-chmod 600 "$STATE_FILE"
+# Refresh the saved VM address before installing the desktop.
+write_state
 
 echo "== Installing Docker and Chrome Desktop on the VM =="
 INSTALL_SCRIPT="$(cat "$SCRIPT_DIR/install-vm.sh")"
