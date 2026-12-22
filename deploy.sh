@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+set +x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/azure-chrome-desktop"
@@ -51,7 +52,6 @@ if [[ ! -f "$SSH_KEY_PATH" ]]; then
 fi
 
 az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
-
 az network nsg create --resource-group "$RESOURCE_GROUP" --name "$NSG_NAME" --location "$LOCATION" --output none
 
 if az network nsg rule show --resource-group "$RESOURCE_GROUP" --nsg-name "$NSG_NAME" --name "$SSH_RULE_NAME" >/dev/null 2>&1; then
@@ -70,7 +70,7 @@ if ! az vm show --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" >/dev/null 
     --image Ubuntu2404 --size "$VM_SIZE" --admin-username "$ADMIN_USER" \
     --ssh-key-values "$SSH_KEY_PATH.pub" --nsg "$NSG_NAME" \
     --public-ip-sku Standard --storage-sku StandardSSD_LRS --os-disk-size-gb 64 \
-    --output none
+    --tags purpose=azure-chrome-desktop --output none
 else
   echo "== VM already exists; keeping it =="
 fi
@@ -78,14 +78,7 @@ fi
 VM_IP="$(az vm list-ip-addresses --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" --query "[0].virtualMachine.network.publicIpAddresses[0].ipAddress" --output tsv)"
 [[ -n "$VM_IP" && "$VM_IP" != "None" ]] || { echo "Could not retrieve VM public IP."; exit 1; }
 
-echo "== Installing Docker and Chrome Desktop on the VM =="
-az vm run-command invoke \
-  --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
-  --scripts "@$SCRIPT_DIR/install-vm.sh" \
-  --parameters "browser_user=$APP_USER" \
-  --protected-parameters "browser_password=$APP_PASSWORD" \
-  --timeout-in-seconds 1800 --output none
-
+# Save a private local recovery record before running the installer.
 umask 077
 {
   printf 'RESOURCE_GROUP=%q\n' "$RESOURCE_GROUP"
@@ -101,6 +94,19 @@ umask 077
   printf 'VM_IP=%q\n' "$VM_IP"
 } > "$STATE_FILE"
 chmod 600 "$STATE_FILE"
+
+echo "== Installing Docker and Chrome Desktop on the VM =="
+INSTALL_SCRIPT="$(cat "$SCRIPT_DIR/install-vm.sh")"
+if ! az vm run-command invoke \
+  --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" --command-id RunShellScript \
+  --scripts "$INSTALL_SCRIPT" \
+  --parameters "$APP_USER" "$APP_PASSWORD" --output json; then
+  echo
+  echo "VM was created, but the desktop installer failed."
+  echo "The recovery state is saved at: $STATE_FILE"
+  echo "Inspect Azure VM Run Command output, then retry ./deploy.sh or run ./destroy.sh."
+  exit 1
+fi
 
 echo
 echo "Desktop is installed."
