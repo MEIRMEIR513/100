@@ -27,7 +27,7 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=Asia/Jerusalem \
-  -e LC_ALL=he_IL.UTF-8 \
+  -e CHROME_CLI=--lang=he-IL \
   -e CUSTOM_USER="$APP_USER" \
   -e PASSWORD="$APP_PASSWORD" \
   -v /srv/chrome-desktop/config:/config \
