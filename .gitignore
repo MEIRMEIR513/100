@@ -1,6 +1,5 @@
 *.env
 *.log
 .secrets/
-credentials*
 *.pem
 *.key
